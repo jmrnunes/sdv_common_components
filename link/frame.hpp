@@ -4,7 +4,8 @@
  * A frame is built in three steps, each a function here:
  *   Frame  --encodeRaw-->  raw bytes (header, payload, CRC-16)  --cobsEncode-->  no zero byte left  --+ a zero delimiter-->  on the wire
  * and the receiver undoes them in the opposite order; StreamDecoder does all of that on a byte stream and says why it rejected a frame.
- * The receiver trusts nothing: the safety core runs these checks itself, the gateway board is only a relay (docs/architecture/vehicle_api.md). */
+ * The receiver trusts nothing: the safety core runs these checks itself, the gateway board is only a relay (docs/architecture/vehicle_api.md).
+ * Names: a parameter that starts with "unchecked" holds bytes that have not passed the checks; units are in names (docs/architecture/naming_convention.md). */
 #pragma once
 
 #include <array>
@@ -51,12 +52,12 @@ uint16_t crc16(const uint8_t* data, size_t size);
  * Returns the number of bytes written, or 0 if the payload is too long or the capacity too small. */
 size_t encodeRaw(const Frame& frame, uint8_t* out, size_t capacity);
 /* Checks a raw frame in this order: size, length field, CRC, version, channel. A corrupted frame therefore reports BadCrc, not a field. */
-DecodeStatus decodeRaw(const uint8_t* in, size_t size, Frame& out);
+DecodeStatus decodeRaw(const uint8_t* uncheckedIn, size_t uncheckedSize, Frame& out);
 
 /* Consistent Overhead Byte Stuffing for 1 to 254 bytes (one byte of overhead, no zero byte in the output). Returns the output size, or 0 on an error:
  * empty or too long input, too small a capacity; when decoding also a zero inside the data or a length code that runs past the end. */
 size_t cobsEncode(const uint8_t* in, size_t size, uint8_t* out, size_t capacity);
-size_t cobsDecode(const uint8_t* in, size_t size, uint8_t* out, size_t capacity);
+size_t cobsDecode(const uint8_t* uncheckedIn, size_t uncheckedSize, uint8_t* out, size_t capacity);
 
 /* Raw frame -> bytes for the wire (COBS and the zero delimiter), for a relay that forwards a frame it did not build and does not look inside.
  * Returns 0 if the size is 0 or over kMaxRawSize, or the capacity is too small (kMaxWireSize is always enough). */
@@ -70,7 +71,7 @@ enum class FeedResult : uint8_t { Pending, Frame, Rejected };
  * delimiter starts a fresh frame. Fixed buffer; garbage without a delimiter cannot overflow it. */
 class StreamDecoder {
 public:
-    FeedResult feed(uint8_t byte, Frame& out);
+    FeedResult feed(uint8_t uncheckedByte, Frame& out);
     DecodeStatus lastRejection() const { return lastRejection_; }
 
 private:

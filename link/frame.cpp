@@ -95,34 +95,34 @@ size_t encodeRaw(const Frame& frame, uint8_t* out, size_t capacity)
     return total;
 }
 
-DecodeStatus decodeRaw(const uint8_t* in, size_t size, Frame& out)
+DecodeStatus decodeRaw(const uint8_t* uncheckedIn, size_t uncheckedSize, Frame& out)
 {
-    if (size < kHeaderSize + kCrcSize) {
+    if (uncheckedSize < kHeaderSize + kCrcSize) {
         return DecodeStatus::TooShort;
     }
-    const uint8_t length = in[kOffLength];
-    if (length > kMaxPayload || size != kHeaderSize + length + kCrcSize) {
+    const uint8_t length = uncheckedIn[kOffLength];
+    if (length > kMaxPayload || uncheckedSize != kHeaderSize + length + kCrcSize) {
         return DecodeStatus::BadLength;
     }
-    if (getLe16(in + kHeaderSize + length) != crc16(in, kHeaderSize + length)) {
+    if (getLe16(uncheckedIn + kHeaderSize + length) != crc16(uncheckedIn, kHeaderSize + length)) {
         return DecodeStatus::BadCrc;
     }
-    if (in[kOffVersion] != kVersion) {
+    if (uncheckedIn[kOffVersion] != kVersion) {
         return DecodeStatus::BadVersion;
     }
-    if (in[kOffChannel] > static_cast<uint8_t>(Channel::Test)) {
+    if (uncheckedIn[kOffChannel] > static_cast<uint8_t>(Channel::Test)) {
         return DecodeStatus::BadChannel;
     }
     Frame frame;
-    frame.unit = in[kOffUnit];
-    frame.channel = static_cast<Channel>(in[kOffChannel]);
-    frame.type = in[kOffType];
+    frame.unit = uncheckedIn[kOffUnit];
+    frame.channel = static_cast<Channel>(uncheckedIn[kOffChannel]);
+    frame.type = uncheckedIn[kOffType];
     frame.length = length;
-    frame.counter = getLe32(in + kOffCounter);
-    frame.timestampMs = getLe32(in + kOffTimestamp);
-    frame.testTag = getLe16(in + kOffTestTag);
+    frame.counter = getLe32(uncheckedIn + kOffCounter);
+    frame.timestampMs = getLe32(uncheckedIn + kOffTimestamp);
+    frame.testTag = getLe16(uncheckedIn + kOffTestTag);
     for (size_t i = 0; i < length; ++i) {
-        frame.payload[i] = in[kHeaderSize + i];
+        frame.payload[i] = uncheckedIn[kHeaderSize + i];
     }
     out = frame;
     return DecodeStatus::Ok;
@@ -150,27 +150,27 @@ size_t cobsEncode(const uint8_t* in, size_t size, uint8_t* out, size_t capacity)
     return w;
 }
 
-size_t cobsDecode(const uint8_t* in, size_t size, uint8_t* out, size_t capacity)
+size_t cobsDecode(const uint8_t* uncheckedIn, size_t uncheckedSize, uint8_t* out, size_t capacity)
 {
     size_t r = 0;
     size_t w = 0;
-    while (r < size) {
-        const uint8_t code = in[r++];
+    while (r < uncheckedSize) {
+        const uint8_t code = uncheckedIn[r++];
         if (code == 0) {
             return 0;
         }
         const size_t n = static_cast<size_t>(code) - 1;
-        if (r + n > size || w + n > capacity) {
+        if (r + n > uncheckedSize || w + n > capacity) {
             return 0;
         }
         for (size_t i = 0; i < n; ++i) {
-            if (in[r + i] == 0) {
+            if (uncheckedIn[r + i] == 0) {
                 return 0;
             }
-            out[w++] = in[r + i];
+            out[w++] = uncheckedIn[r + i];
         }
         r += n;
-        if (code != 0xFF && r < size) {  // a block that is not full stood for a zero byte
+        if (code != 0xFF && r < uncheckedSize) {  // a block that is not full stood for a zero byte
             if (w >= capacity) {
                 return 0;
             }
@@ -200,11 +200,11 @@ size_t encodeWire(const Frame& frame, uint8_t* out, size_t capacity)
     return rawSize == 0 ? 0 : wrapWire(raw.data(), rawSize, out, capacity);
 }
 
-FeedResult StreamDecoder::feed(uint8_t byte, Frame& out)
+FeedResult StreamDecoder::feed(uint8_t uncheckedByte, Frame& out)
 {
-    if (byte != 0) {
+    if (uncheckedByte != 0) {
         if (used_ < buffer_.size()) {
-            buffer_[used_++] = byte;
+            buffer_[used_++] = uncheckedByte;
         } else {
             overflow_ = true;
         }
